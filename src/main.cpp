@@ -1,104 +1,47 @@
 #include <Arduino.h>
 
-#define LED_Blue_Pin 36
-#define LED_Red_Pin 35
-#define BUTTON_Pin 0  // BOOT button
+#define BUTTON_PIN 47
 
-/*
- * STATE_X_BASE should be greater then the last case of X-1 state
-*/
+volatile uint32_t bounce_peaks = 0;   // Total raw triggers (the noise)
+volatile uint32_t clean_count = 0;    // The actual number of presses
+volatile unsigned long last_trigger = 0;
+const unsigned long debounce_threshold = 50; // ms
 
-#define STATE_1_BASE 0
-#define STATE_1_DELAY 1
+void reaction_button() {
+    unsigned long now = millis();
+    bounce_peaks++; // Increment every single time the hardware triggers
 
-#define STATE_2_BASE 3
-#define STATE_2_DELAY 2
-
-int16_t state = STATE_1_BASE;
-int16_t button = 0;
-int16_t delayed = 0;
+    // If the time since the last trigger is greater than our threshold,
+    // we assume this is a brand new intentional press.
+    if (now - last_trigger > debounce_threshold) {
+        clean_count++;
+    }
+    
+    last_trigger = now;
+}
 
 void setup() {
-  Serial.begin(115200);
-  delay(1000);
-
-  pinMode(LED_Blue_Pin, OUTPUT);
-  pinMode(LED_Red_Pin, OUTPUT);
-
-  pinMode(BUTTON_Pin, INPUT_PULLUP);
+    Serial.begin(115200);
+    pinMode(BUTTON_PIN, INPUT_PULLUP);
+    // Use CHANGE to see both the press and the release bounces
+    attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), reaction_button, CHANGE);
 }
 
 void loop() {
-  // Button
-  if (digitalRead(BUTTON_Pin) == LOW) {
-    button++;
-  } else if (button > 0) button = 0;
+    static uint32_t last_clean = 0;
+    static uint32_t last_peaks = 0;
 
-  // Short press
-  if (button == 1) {
-    Serial.println("SHORT press detected\n");
-
-    if (state < 3) {
-      state = STATE_2_BASE;
-    } else {
-      state = STATE_1_BASE;
+    // Only print when things have settled for at least 100ms
+    if (millis() - last_trigger > 100 && bounce_peaks != last_peaks) {
+        Serial.println("--- Button Event Detected ---");
+        Serial.print("Raw Hardware Triggers (Bounces): ");
+        Serial.println(bounce_peaks - last_peaks);
+        
+        Serial.print("Total Stable Presses: ");
+        Serial.println(clean_count);
+        
+        last_peaks = bounce_peaks;
+        last_clean = clean_count;
+        Serial.println("-----------------------------\n");
     }
-  }
-
-  // Long press
-  if (button >= 40) {
-    Serial.println("LONG press continue\n");
-    delayed = -50;
-    digitalWrite(LED_Blue_Pin, HIGH);
-    digitalWrite(LED_Red_Pin, HIGH);
-  }
-
-  // Timer
-  delay(50);
-  delayed += 50;
-
-  // LED bliming logic
-  if (delayed >= 250) {
-    delayed = 0;
-    state++;
-    Serial.printf("state: %i\n", state);
-
-    switch (state) {
-      case STATE_1_BASE + STATE_1_DELAY:
-        digitalWrite(LED_Blue_Pin, HIGH);
-        digitalWrite(LED_Red_Pin, LOW);
-
-        Serial.printf("CASE: %i\n", STATE_1_BASE + STATE_1_DELAY);
-        break;
-
-      case STATE_1_BASE + 2*STATE_1_DELAY:
-        digitalWrite(LED_Blue_Pin, LOW);
-        digitalWrite(LED_Red_Pin, HIGH);
-        state = STATE_1_BASE;
-
-        Serial.printf("CASE: %i\n", STATE_1_BASE + 2*STATE_1_DELAY);
-        Serial.println("State cases done.\n");
-        break;
-
-      case STATE_2_BASE + STATE_2_DELAY:
-        digitalWrite(LED_Blue_Pin, LOW);
-        digitalWrite(LED_Red_Pin, LOW);
-
-        Serial.printf("CASE: %i\n", STATE_2_BASE + STATE_2_DELAY);
-        break;
-
-      case STATE_2_BASE + 2*STATE_2_DELAY:
-        digitalWrite(LED_Blue_Pin, HIGH);
-        digitalWrite(LED_Red_Pin, HIGH);
-        state = STATE_2_BASE;
-
-        Serial.printf("CASE: %i\n", STATE_2_BASE + 2*STATE_2_DELAY);
-        Serial.println("State cases done.\n");
-        break;
-
-      default:
-        //Serial.println("Switch default.");
-        delay(1);
-    }
-  }
 }
