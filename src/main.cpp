@@ -1,47 +1,39 @@
 #include <Arduino.h>
 
-#define BUTTON_PIN 47
+#define LED_1_PIN 1
+#define LED_2_PIN 2
+#define LED_3_PIN 4
 
-volatile uint32_t bounce_peaks = 0;   // Total raw triggers (the noise)
-volatile uint32_t clean_count = 0;    // The actual number of presses
-volatile unsigned long last_trigger = 0;
-const unsigned long debounce_threshold = 50; // ms
-
-void reaction_button() {
-    unsigned long now = millis();
-    bounce_peaks++; // Increment every single time the hardware triggers
-
-    // If the time since the last trigger is greater than our threshold,
-    // we assume this is a brand new intentional press.
-    if (now - last_trigger > debounce_threshold) {
-        clean_count++;
-    }
-    
-    last_trigger = now;
-}
+uint32_t last_triggered[3] = {0};
+uint32_t led_states[3] = {0};
+uint32_t current = millis();
 
 void setup() {
     Serial.begin(115200);
-    pinMode(BUTTON_PIN, INPUT_PULLUP);
-    // Use CHANGE to see both the press and the release bounces
-    attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), reaction_button, CHANGE);
+    delay(1000);
+    pinMode(LED_1_PIN, OUTPUT);
+    pinMode(LED_2_PIN, OUTPUT);
+    pinMode(LED_3_PIN, OUTPUT);
 }
 
 void loop() {
-    static uint32_t last_clean = 0;
-    static uint32_t last_peaks = 0;
+    current = millis();
 
-    // Only print when things have settled for at least 100ms
-    if (millis() - last_trigger > 100 && bounce_peaks != last_peaks) {
-        Serial.println("--- Button Event Detected ---");
-        Serial.print("Raw Hardware Triggers (Bounces): ");
-        Serial.println(bounce_peaks - last_peaks);
-        
-        Serial.print("Total Stable Presses: ");
-        Serial.println(clean_count);
-        
-        last_peaks = bounce_peaks;
-        last_clean = clean_count;
-        Serial.println("-----------------------------\n");
+    if (current - last_triggered[0] > 200) {
+        last_triggered[0] = current;
+        digitalWrite(LED_1_PIN, ! led_states[0]);
+        led_states[0] = ! led_states[0];
+    }
+
+    if (current - last_triggered[1] > 500) {
+        last_triggered[1] = current;
+        digitalWrite(LED_2_PIN, ! led_states[1]);
+        led_states[1] = ! led_states[1];
+    }
+
+    if (current - last_triggered[2] > 1000) {
+        last_triggered[2] = current;
+        digitalWrite(LED_3_PIN, ! led_states[2]);
+        led_states[2] = ! led_states[2];
     }
 }
