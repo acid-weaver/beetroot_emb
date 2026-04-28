@@ -1,12 +1,21 @@
 #include <Arduino.h>
 
-#define LED_1_PIN 1
-#define LED_2_PIN 2
-#define LED_3_PIN 4
+#define LED_1_PIN 4
+#define LED_2_PIN 5
+#define LED_3_PIN 7
 
-uint32_t last_triggered[3] = {0};
-uint32_t led_states[3] = {0};
-uint32_t current = millis();
+#define GREEN 0
+#define GREEN_BLINK 1
+#define YELLOW 2
+#define RED 3
+#define RED_YELLOW 4
+
+uint32_t state_triggered = 0;
+uint32_t state = 0;
+uint32_t state_len[5] = {4000, 800, 800, 4000, 400};
+
+uint32_t blink_state = 0;
+uint32_t last_blinked = 0;
 
 void setup() {
     Serial.begin(115200);
@@ -17,23 +26,45 @@ void setup() {
 }
 
 void loop() {
-    current = millis();
-
-    if (current - last_triggered[0] > 200) {
-        last_triggered[0] = current;
-        digitalWrite(LED_1_PIN, ! led_states[0]);
-        led_states[0] = ! led_states[0];
+    if (millis() - state_triggered > state_len[state]) {
+        state_triggered = millis();
+        state++;
+        blink_state = 0;
+        last_blinked = 0;
     }
 
-    if (current - last_triggered[1] > 500) {
-        last_triggered[1] = current;
-        digitalWrite(LED_2_PIN, ! led_states[1]);
-        led_states[1] = ! led_states[1];
-    }
-
-    if (current - last_triggered[2] > 1000) {
-        last_triggered[2] = current;
-        digitalWrite(LED_3_PIN, ! led_states[2]);
-        led_states[2] = ! led_states[2];
+    switch (state) {
+        case GREEN:
+            digitalWrite(LED_1_PIN, HIGH);
+            digitalWrite(LED_2_PIN, LOW);
+            digitalWrite(LED_3_PIN, LOW);
+            break;
+        case GREEN_BLINK:
+            if (millis() - last_blinked > 200) {
+                digitalWrite(LED_1_PIN, blink_state);
+                blink_state = ! blink_state;
+                last_blinked = millis();
+            }
+            digitalWrite(LED_2_PIN, LOW);
+            digitalWrite(LED_3_PIN, LOW);
+            break;
+        case YELLOW:
+            digitalWrite(LED_1_PIN, LOW);
+            digitalWrite(LED_2_PIN, HIGH);
+            digitalWrite(LED_3_PIN, LOW);
+            break;
+        case RED:
+            digitalWrite(LED_1_PIN, LOW);
+            digitalWrite(LED_2_PIN, LOW);
+            digitalWrite(LED_3_PIN, HIGH);
+            break;
+        case RED_YELLOW:
+            digitalWrite(LED_1_PIN, LOW);
+            digitalWrite(LED_2_PIN, HIGH);
+            digitalWrite(LED_3_PIN, HIGH);
+            break;
+        default:
+            state = 0;
+            state_triggered = millis();
     }
 }
